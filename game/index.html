@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Snake — the snake that eats words</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    background: #f7f0dc;
+    color: #22301f;
+    display: flex; flex-direction: column;
+  }
+  /* ---- header: brand, score, timer ---- */
+  header {
+    display: flex; align-items: center; gap: 24px;
+    padding: 6px 20px; background: #1e6b41; color: #fff;
+    box-shadow: 0 2px 0 #14522f;
+  }
+  .brand { font-size: 26px; font-weight: 900; letter-spacing: 1px; white-space: nowrap; }
+  .brand span { font-size: 13px; font-weight: 400; color: #cfe8d6; letter-spacing: 0; }
+  .stats { display: flex; gap: 18px; margin-left: auto; align-items: center; }
+  .stat { font-size: 12px; letter-spacing: 1px; color: #cfe8d6; }
+  .stat b { font-size: 24px; color: #fff; margin: 0 2px; }
+  #combo { background: #14522f; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 800; color: #cfe8d6; }
+  #combo.hot { background: #e8722a; color: #fff; }
+  .timer { display: flex; align-items: center; gap: 8px; min-width: 190px; }
+  #timer-text { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .timer-track { flex: 1; height: 10px; background: #14522f; border-radius: 999px; overflow: hidden; }
+  #timer-bar { height: 100%; width: 100%; background: #ffd23e; border-radius: 999px; }
+  #timer-bar.low { background: #ff5a3c; }
+  /* ---- main: three columns ---- */
+  main { flex: 1; display: flex; gap: 18px; padding: 10px 20px; min-height: 0; }
+  .panel {
+    background: #fffdf4; border: 2px solid #e3d5ae; border-radius: 14px;
+    padding: 10px 14px; overflow: hidden;
+  }
+  .panel h2 { margin: 0 0 8px; font-size: 14px; letter-spacing: 2px; color: #1e6b41; text-transform: uppercase; }
+  .panel.left { width: 300px; flex: none; }
+  .panel.right { width: 300px; flex: none; display: flex; flex-direction: column; }
+  .panel ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.4; }
+  .panel ol li { margin-bottom: 4px; }
+  .panel ol li b { color: #1e6b41; }
+  .twist {
+    margin: 8px 0 0; padding: 6px 10px; background: #eaf5ec; border-left: 4px solid #2e9e5b;
+    font-size: 13px; line-height: 1.35; border-radius: 0 8px 8px 0;
+  }
+  .twist b { color: #1e6b41; }
+  .keys { margin: 8px 0 0; font-size: 12px; color: #6b6a55; line-height: 1.5; }
+  .keys b { color: #22301f; }
+  /* ---- board ---- */
+  .board-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+  #board {
+    display: grid; grid-template-columns: repeat(6, 48px); grid-template-rows: repeat(6, 48px);
+    gap: 6px; padding: 8px; background: #1e6b41; border-radius: 14px;
+    box-shadow: 0 3px 0 #14522f;
+  }
+  #board.shake { animation: shake 0.3s; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+  .tile {
+    width: 48px; height: 48px; border: 2px solid #d9c48a; border-radius: 10px;
+    background: #fff8e6; color: #22301f; font-size: 24px; font-weight: 900;
+    font-family: inherit; cursor: pointer; padding: 0; line-height: 1;
+    transition: transform 0.05s, background 0.15s;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  .tile.odd { background: #fdf1cf; }
+  .tile:hover { transform: scale(1.06); }
+  .tile.traced { background: #2e9e5b; border-color: #1e6b41; color: #fff; transform: scale(1.08); }
+  .tile.traced.last { background: #e8722a; border-color: #b34d12; }
+  .tile.hinted { background: #ffd23e; border-color: #c79a00; color: #22301f; }
+  #word-bar {
+    width: 100%; max-width: 380px; min-height: 34px; text-align: center;
+    font-size: 22px; font-weight: 900; letter-spacing: 4px; color: #1e6b41;
+    background: #fffdf4; border: 2px dashed #c9b478; border-radius: 10px; padding: 3px 10px;
+  }
+  #word-bar.empty { font-size: 15px; letter-spacing: 0; color: #8a8464; font-weight: 400; }
+  .message { width: 100%; max-width: 380px; min-height: 20px; text-align: center; font-size: 14px; font-weight: 700; }
+  .message.info { color: #5b6b52; }
+  .message.good { color: #1e6b41; }
+  .message.warn { color: #b3541e; }
+  .message.bad { color: #c22e2e; }
+  /* ---- found words + buttons ---- */
+  #found-list { list-style: none; margin: 0; padding: 0; flex: 1; overflow: hidden; }
+  #found-list li {
+    display: flex; justify-content: space-between; font-size: 15px;
+    padding: 4px 2px; border-bottom: 1px dashed #e3d5ae;
+  }
+  #found-list li b { letter-spacing: 2px; color: #1e6b41; }
+  #found-list li span { font-weight: 800; color: #e8722a; }
+  #found-list li.none { color: #8a8464; font-size: 13px; border: none; }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .buttons button {
+    font-family: inherit; font-size: 14px; font-weight: 800; padding: 9px 6px;
+    border-radius: 10px; border: 2px solid #1e6b41; cursor: pointer;
+  }
+  #spell-btn { background: #2e9e5b; color: #fff; border-color: #1e6b41; }
+  #spell-btn:disabled { background: #c9c9b8; border-color: #a8a893; color: #fff; cursor: default; }
+  #clear-btn { background: #fffdf4; color: #22301f; }
+  #hint-btn, #shuffle-btn { background: #ffe9a8; color: #22301f; border-color: #c79a00; }
+  .buttons button:disabled { opacity: 0.45; cursor: default; }
+  /* ---- overlays: title + game over ---- */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(31, 48, 31, 0.82);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .overlay[hidden] { display: none; }
+  .card {
+    width: 860px; max-width: 92vw; background: #fffdf4; border-radius: 18px;
+    padding: 22px 30px; box-shadow: 0 12px 40px rgba(0,0,0,0.4); text-align: center;
+  }
+  .card h1 { margin: 0; font-size: 44px; letter-spacing: 2px; color: #1e6b41; }
+  .card h1 span { color: #e8722a; }
+  .card .tagline { margin: 4px 0 14px; font-size: 17px; color: #5b6b52; }
+  .card .rules { display: flex; gap: 12px; text-align: left; margin: 0 0 14px; }
+  .card .rule { flex: 1; background: #f7f0dc; border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.45; }
+  .card .rule b { display: block; color: #1e6b41; margin-bottom: 3px; font-size: 13px; letter-spacing: 1px; }
+  .big-btn {
+    font-family: inherit; font-size: 22px; font-weight: 900; letter-spacing: 2px;
+    background: #2e9e5b; color: #fff; border: none; border-radius: 999px;
+    padding: 12px 44px; cursor: pointer; box-shadow: 0 4px 0 #1e6b41;
+  }
+  .big-btn:active { transform: translateY(3px); box-shadow: none; }
+  .card .fine { margin: 12px 0 0; font-size: 13px; color: #8a8464; }
+  .over-stats { display: flex; gap: 12px; justify-content: center; margin: 12px 0 16px; }
+  .over-stat { background: #f7f0dc; border-radius: 12px; padding: 10px 16px; min-width: 130px; }
+  .over-stat .num { font-size: 30px; font-weight: 900; color: #1e6b41; }
+  .over-stat .lbl { font-size: 11px; letter-spacing: 2px; color: #8a8464; }
+  #over-title { font-size: 40px; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">WORD SNAKE <span>the snake that eats words</span></div>
+  <div class="stats">
+    <div class="stat">SCORE <b id="score">0</b> / <span id="target">120</span></div>
+    <div class="stat">WORDS <b id="words-count">0</b></div>
+    <div class="stat" id="combo">COMBO x1</div>
+  </div>
+  <div class="timer"><span id="timer-text">1:30</span><div class="timer-track"><div id="timer-bar"></div></div></div>
+</header>
+<main>
+  <section class="panel left">
+    <h2>How to play</h2>
+    <ol>
+      <li><b>Drag</b> across touching letters to trace the snake — up, down, sideways, diagonal.</li>
+      <li><b>Let go</b> to spell the word. 3 letters or more, and it must be a real word.</li>
+      <li><b>Score:</b> letter values + a bonus for long words, &times; combo. Spell words back-to-back to grow the combo.</li>
+      <li><b>Win:</b> reach <b>120 points</b> before the 90-second timer runs out.</li>
+    </ol>
+    <p class="twist"><b>The twist:</b> every word you spell is <b>eaten</b> — its tiles pop and fresh letters drop in from above, so the board never stops changing. The snake never eats the same board twice.</p>
+    <p class="keys"><b>Mouse / touch:</b> drag to trace, release to spell.<br><b>Keys:</b> Enter spell &middot; Esc clear &middot; H hint &middot; S shuffle</p>
+  </section>
+  <section class="board-wrap">
+    <div id="board"></div>
+    <div id="word-bar" class="empty">Trace letters to spell a word…</div>
+    <div id="message" class="message info">Drag across touching letters to spell a word — then let go!</div>
+  </section>
+  <section class="panel right">
+    <h2>Words found</h2>
+    <ul id="found-list"><li class="none">No words yet — your finds land here.</li></ul>
+    <div class="buttons">
+      <button id="spell-btn" type="button">SPELL IT! &#9166;</button>
+      <button id="clear-btn" type="button">Clear &#9167;</button>
+      <button id="hint-btn" type="button">Hint &minus;10 (H)</button>
+      <button id="shuffle-btn" type="button">Shuffle &minus;5 (S)</button>
+    </div>
+  </section>
+</main>
+
+<div id="title-screen" class="overlay">
+  <div class="card">
+    <h1>WORD <span>SNAKE</span></h1>
+    <p class="tagline">The snake that eats words — trace it, spell it, watch the board change.</p>
+    <div class="rules">
+      <div class="rule"><b>1 &middot; TRACE</b>Drag across touching letters — sideways, up, down, diagonal — to trace the snake.</div>
+      <div class="rule"><b>2 &middot; SPELL</b>Let go to spell the word. 3+ letters, a real word, and it scores: letter values + a length bonus, &times; combo.</div>
+      <div class="rule"><b>3 &middot; EAT</b>Spelled tiles pop and fresh letters drop in. Chain words without a miss to grow the combo to &times;3.</div>
+      <div class="rule"><b>4 &middot; WIN</b>Reach <b>120 points</b> in 90 seconds to become Word Master. Hint (&minus;10) and Shuffle (&minus;5) are there when you are stuck.</div>
+    </div>
+    <button id="play-btn" class="big-btn" type="button">▶&nbsp; PLAY</button>
+    <p class="fine">Mouse, touch or keyboard &middot; Enter spells &middot; Esc clears &middot; H hints &middot; S shuffles &middot; plays offline, no install</p>
+  </div>
+</div>
+
+<div id="over-screen" class="overlay" hidden>
+  <div class="card">
+    <h1 id="over-title">TIME'S UP!</h1>
+    <p class="tagline" id="over-sub">You needed 120 points — the snake is still hungry.</p>
+    <div class="over-stats">
+      <div class="over-stat"><div class="num" id="over-score">0</div><div class="lbl">SCORE / <span id="over-target">120</span></div></div>
+      <div class="over-stat"><div class="num" id="over-words">0</div><div class="lbl">WORDS FOUND</div></div>
+      <div class="over-stat"><div class="num" id="over-best" style="font-size:20px;padding-top:6px">—</div><div class="lbl">BEST WORD</div></div>
+      <div class="over-stat"><div class="num" id="over-longest" style="font-size:20px;padding-top:6px">—</div><div class="lbl">LONGEST WORD</div></div>
+    </div>
+    <button id="again-btn" class="big-btn" type="button">↻&nbsp; PLAY AGAIN</button>
+    <p class="fine">Tip: long words with rare letters (J, Q, X, Z) are worth the most — and every word grows the combo.</p>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
